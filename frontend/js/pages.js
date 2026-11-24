@@ -1,3 +1,4 @@
+// 作业
 /** Author: 王昱皓 · 静态页面交互入口，所有网络请求统一使用 api.js。 */
 
 const PAGE = document.body.dataset.page;
