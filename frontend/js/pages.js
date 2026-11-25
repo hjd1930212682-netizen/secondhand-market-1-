@@ -1,4 +1,3 @@
-// 作业
 /** Author: 王昱皓 · 静态页面交互入口，所有网络请求统一使用 api.js。 */
 
 const PAGE = document.body.dataset.page;
@@ -48,15 +47,10 @@ async function goodsListPage() {
   document.getElementById("category").value = state.category_id;
   document.getElementById("sort").value = state.sort;
   async function load() {
-    // 只把有值的条件拼进查询串。原来这段拼好的 p 只用来改地址栏，真正的请求却传了
-    // new URLSearchParams({...state})——首次打开发/逛一逛时 category_id 是空串，
-    // 请求变成 category_id=，后端按整数解析失败返回 400「category_id 参数格式或取值不正确」，
-    // 整个列表页就只剩一个错误块。地址栏不带 size，请求要带，所以末尾单独补上。
     const p = new URLSearchParams();
     Object.entries(state).forEach(([k,v]) => {if (k!=="size" && v) p.set(k,v);});
     history.replaceState(null,"","?"+p.toString());
-    p.set("size", state.size);
-    const data = await api.get("/goods?"+p.toString());
+    const data = await api.get("/goods?"+new URLSearchParams({...state}).toString());
     document.getElementById("count").textContent = `共 ${data.total} 件`;
     document.getElementById("items").innerHTML = renderGoods(data.items);
     renderPager(document.getElementById("pager"),state.page,Math.max(1,Math.ceil(data.total/state.size)),p=>{state.page=p;load();});
@@ -74,19 +68,14 @@ async function goodsDetailPage() {
   const photos=(g.images||"").split(",").filter(Boolean);
   const HOLDER="data:image/svg+xml;charset=utf-8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#f0f1f2"/><text x="300" y="310" font-size="26" fill="#b4b2a9" text-anchor="middle">暂无图片</text></svg>');
   APP.innerHTML=`<div class="detail-layout"><div class="panel"><img id="main-photo" class="detail-photo" src="${photos[0]||HOLDER}" alt="${e(g.title)}">${photos.length>1?`<div class="d-flex align-items-center gap-2 mt-2"><div id="thumbs" class="d-flex gap-2 flex-grow-1 overflow-auto">${photos.map((src,i)=>`<img class="thumb-item border border-2 ${i===0?"border-primary":"border-transparent"}" src="${e(src)}" alt="商品图片 ${i+1}">`).join("")}</div><span id="photo-index" class="small text-muted">1 / ${photos.length}</span></div>`:""}</div>
-    <div class="panel"><h1 class="page-title">${e(g.title)}</h1><div class="price price-large">${formatPrice(g.price)}</div><p class="text-muted">${e(g.category_name)} · ${g.view_count} 次浏览 · ${e(g.status)}</p><p class="description">${e(g.description)}</p><p>卖家：${e(g.seller_name)} · 信用分 ${g.seller_credit}<span id="seller-rate"></span></p><div class="d-flex flex-wrap gap-2"><button id="fav" class="btn-ghost">收藏</button><button id="chat" class="btn-ghost" ${me?.id===g.seller_id?"disabled":""}>${me?.id===g.seller_id?"自己的商品":"联系卖家"}</button><button id="buy" class="btn-brand" ${g.status!=="在售"||me?.id===g.seller_id?"disabled":""}>${g.status!=="在售"?"暂不可购买":"立即购买"}</button></div></div></div>
+    <div class="panel"><h1 class="page-title">${e(g.title)}</h1><div class="price price-large">${formatPrice(g.price)}</div><p class="text-muted">${e(g.category_name)} · ${g.view_count} 次浏览 · ${e(g.status)}</p><p class="description">${e(g.description)}</p><p>卖家：${e(g.seller_name)} · 信用分 ${g.seller_credit}</p><div class="d-flex flex-wrap gap-2"><button id="fav" class="btn-ghost">收藏</button><button id="chat" class="btn-ghost">联系卖家</button><button id="buy" class="btn-brand" ${g.status!=="在售"||me?.id===g.seller_id?"disabled":""}>${g.status!=="在售"?"暂不可购买":"立即购买"}</button></div></div></div>
     <section class="panel mt-4"><h2 class="page-title">商品评价</h2><div id="reviews"></div></section>`;
   // 点缩略图换主图并更新「第几张 / 共几张」，选中态借 Bootstrap 边框工具类，不新增 CSS。
   document.querySelectorAll(".thumb-item").forEach((el,i)=>el.onclick=()=>{document.getElementById("main-photo").src=photos[i];document.getElementById("photo-index").textContent=(i+1)+" / "+photos.length;document.querySelectorAll(".thumb-item").forEach((t,j)=>{t.classList.toggle("border-primary",i===j);t.classList.toggle("border-transparent",i!==j);});});
   document.getElementById("fav").onclick=async()=>{if(!requireLogin())return;await api.post("/favorites",{goods_id:id});toast("收藏成功","success");};
   document.getElementById("chat").onclick=()=>{if(requireLogin())goto(`messages.html?to=${g.seller_id}&goods_id=${id}`);};
   document.getElementById("buy").onclick=async()=>{if(!requireLogin())return;const o=await api.post("/orders",{goods_id:id});goto("order-detail.html?id="+o.id);};
-  const [reviewsData, rating] = await Promise.all([api.get(`/goods/${id}/reviews`), api.get(`/users/${g.seller_id}/rating`).catch(() => null)]);
-  // 评价统计接口一直存在却没被任何页面调用，详情页只显示写死在种子数据里的「信用分 100」，
-  // 买家看不到这个卖家到底被评过几分。这里把平均星级补上；没有评价就明说，不显示 0.0 分。
-  const rateText = document.getElementById("seller-rate");
-  if (rateText && rating) rateText.textContent = rating.count ? ` · 评分 ${rating.average}（${rating.count} 条）` : " · 暂无交易评价";
-  const reviews = reviewsData.items;
+  const reviews=(await api.get(`/goods/${id}/reviews`)).items;
   document.getElementById("reviews").innerHTML=reviews.length?reviews.map(r=>`<div class="border-bottom py-2"><b>${e(r.reviewer_name)}</b> <span class="price">${"★".repeat(r.rating)}</span><p>${e(r.content)}</p></div>`).join(""):'<div class="empty">暂无评价</div>';
 }
 
@@ -170,10 +159,7 @@ async function orderDetailPage(){if(!requireLogin())return;initCommon("my-orders
     // 已完成订单的尾部按钮：买家没评过才给入口，评过就只留一个「已评价」标记。
     // 后端对重复评价会返回 400，但让用户点进去填完 200 字再被拒太不体面，前端先收口。
     const reviewBox=o.status!=="COMPLETED"?"":o.reviewed?'<span class="badge text-bg-success">已评价</span>':me?.id===o.buyer_id?`<a class="btn-brand" href="review.html?id=${o.id}">评价卖家</a>`:"";
-    // 已取消订单的 finished_at 记的是取消时刻，原来标签写死「完成时间」，
-    // 取消单一律显示「完成时间」，看着像这单交易成功了。按状态区分标签。
-    const endLabel=o.status==="CANCELLED"?"取消时间":"完成时间";
-    html("订单详情",`<div class="panel"><p>订单号：${e(o.order_no)}</p><p>商品：<a href="goods-detail.html?id=${o.goods_id}">${e(o.goods_title)}</a></p><p>金额：<b class="price">${formatPrice(o.price)}</b></p><p>状态：${statusTag(o.status)}</p><p>买家：${e(o.buyer_name)} · 卖家：${e(o.seller_name)}</p><p>创建时间：${e(formatTime(o.created_at))}</p><p>${endLabel}：${o.finished_at?e(formatTime(o.finished_at)):"—"}</p><div class="d-flex gap-2 align-items-center">${actionButtons(o)}${reviewBox}</div></div>`);
+    html("订单详情",`<div class="panel"><p>订单号：${e(o.order_no)}</p><p>商品：<a href="goods-detail.html?id=${o.goods_id}">${e(o.goods_title)}</a></p><p>金额：<b class="price">${formatPrice(o.price)}</b></p><p>状态：${statusTag(o.status)}</p><p>买家：${e(o.buyer_name)} · 卖家：${e(o.seller_name)}</p><p>创建时间：${e(o.created_at)}</p><p>完成时间：${o.finished_at?e(o.finished_at):"—"}</p><div class="d-flex gap-2 align-items-center">${actionButtons(o)}${reviewBox}</div></div>`);
     document.querySelectorAll(".action").forEach(b=>b.onclick=()=>doAction(b,load));}await load();}
 
 async function favoritesPage(){if(!requireLogin())return;initCommon("");
@@ -209,7 +195,7 @@ async function messagesPage(){if(!requireLogin())return;initCommon("messages");c
     const data=await api.get(`/messages?peer_id=${peer}&size=100`),rows=data.items.slice().reverse();
     // 接口按时间倒序只取最近一页，条数被截断时明确告知，避免用户以为历史消息丢了。
     const hint=data.total>rows.length?`<div class="empty small">仅显示最近 ${rows.length} 条，共 ${data.total} 条</div>`:"";
-    document.getElementById("conversation").innerHTML=hint+(rows.length?rows.map(m=>`<div class="message ${m.sender_id===me.id?'mine':''}">${e(m.content)}<small title="${e(formatTime(m.created_at))}">${e(timeAgo(m.created_at))}</small></div>`).join(""):'<div class="empty">还没有消息</div>');
+    document.getElementById("conversation").innerHTML=hint+(rows.length?rows.map(m=>`<div class="message ${m.sender_id===me.id?'mine':''}">${e(m.content)}<small>${e(m.created_at)}</small></div>`).join(""):'<div class="empty">还没有消息</div>');
     await api.put("/messages/read",{peer_id:peer});}
   document.querySelectorAll(".peer").forEach(b=>b.onclick=()=>{peer=Number(b.dataset.id);history.replaceState(null,"",peerUrl(peer));document.querySelectorAll(".peer").forEach(x=>x.classList.toggle("active",x===b));load();});
   document.getElementById("message-form").onsubmit=async ev=>{ev.preventDefault();if(!peer){toast("请先选择联系人","error");return;}await api.post("/messages",{receiver_id:peer,goods_id:goodsId,content:value("content")});document.getElementById("content").value="";load();};await load();}
