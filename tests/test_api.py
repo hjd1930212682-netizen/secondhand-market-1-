@@ -1,4 +1,3 @@
-# Author: 安远
 """覆盖注册、商品、订单、评价、收藏和消息的真实 HTTP 交互。"""
 
 import pytest

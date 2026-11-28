@@ -1,4 +1,3 @@
-# Author: 郝津德
 """从项目根目录的 .env 读取数据库、JWT 和上传配置。"""
 
 from functools import lru_cache
@@ -35,6 +34,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """返回缓存配置；无参数，返回已校验的 Settings。"""
     return Settings()
 

@@ -1,4 +1,3 @@
-# Author: 郝津德
 """站内消息与未读计数索引的数据模型。"""
 
 from datetime import datetime

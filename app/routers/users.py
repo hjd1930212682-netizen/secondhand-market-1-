@@ -1,4 +1,3 @@
-# Author: 王昱皓
 """本人资料、密码、用户主页和已发布商品路由。"""
 
 from typing import Annotated
@@ -39,6 +38,5 @@ def my_goods(user: Annotated[User, Depends(current_user)], db: Annotated[Session
 
 @router.get("/{id}")
 def public_profile(id: int, db: Annotated[Session, Depends(get_db)]) -> dict:
-    """接收用户 ID，返回公开主页资料。"""
     return users.get_public_user(db, id)
 

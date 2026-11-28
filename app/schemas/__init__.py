@@ -1,4 +1,3 @@
-# Author: 郝津德
 """所有请求模型；校验输入边界，业务规则由服务层判断。"""
 
 from decimal import Decimal

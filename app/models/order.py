@@ -1,4 +1,3 @@
-# Author: 郝津德
 """交易订单及状态机持久化模型。"""
 
 from datetime import datetime

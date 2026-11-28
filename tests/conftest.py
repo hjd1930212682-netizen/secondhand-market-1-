@@ -1,4 +1,3 @@
-# Author: 安远
 """FastAPI TestClient 测试会话；普通接口用内存库，MySQL 并发另测。"""
 
 import os
@@ -33,7 +32,6 @@ def client() -> TestClient:
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, record) -> None:
-        """为 SQLite 测试连接打开外键约束；无返回值。"""
         connection.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(engine)

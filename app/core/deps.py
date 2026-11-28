@@ -1,4 +1,3 @@
-# Author: 郝津德
 """FastAPI 登录依赖，从 Bearer Token 获取当前用户。"""
 
 from typing import Annotated

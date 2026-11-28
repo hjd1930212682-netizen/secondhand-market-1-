@@ -1,4 +1,3 @@
-# Author: 郝津德
 """为已初始化的 MySQL 数据库幂等写入分类和可选演示商品。"""
 
 import logging
@@ -31,7 +30,6 @@ def seed_categories(db: Session) -> list[Category]:
 
 
 def seed_demo(db: Session, categories: list[Category], password: str) -> None:
-    """可选写入两个演示用户和商品；参数为会话、分类及演示密码，无返回值。"""
     users = {}
     for username, nickname in (("demo_seller", "校园卖家"), ("demo_buyer", "校园买家")):
         user = db.scalar(select(User).where(User.username == username))
@@ -50,7 +48,6 @@ def seed_demo(db: Session, categories: list[Category], password: str) -> None:
 
 
 def main() -> None:
-    """在单个事务中执行种子写入；无参数和返回值。"""
     password = os.getenv("SEED_DEMO_PASSWORD", "")
     with get_session_factory().begin() as db:
         categories = seed_categories(db)

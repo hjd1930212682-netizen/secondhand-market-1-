@@ -1,4 +1,3 @@
-# Author: 郝津德
 """撤掉截图用的演示数据，把库还原成「2 个演示账号 + 2 件在售商品」。
 
 为什么需要这个脚本：`docs/截图操作说明.md` 要求截图里带真实数据——7 条订单覆盖
@@ -40,7 +39,6 @@ SHOT_USERNAMES = ("li_buyer", "zhang_seller", "wang_other")
 
 
 def _upload_files(images: str) -> list[str]:
-    """从 goods.images 的逗号分隔串里取出本地文件名；无参数以外，返回文件名列表。"""
     names = []
     for item in (images or "").split(","):
         item = item.strip()

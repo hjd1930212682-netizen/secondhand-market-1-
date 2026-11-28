@@ -1,4 +1,3 @@
-# Author: 郝津德
 """商品与搜索、状态所需索引的数据模型。"""
 
 from datetime import datetime

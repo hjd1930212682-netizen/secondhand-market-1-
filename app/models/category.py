@@ -1,4 +1,3 @@
-# Author: 郝津德
 """支持父子级分类的商品分类模型。"""
 
 from sqlalchemy import ForeignKey, Integer, String

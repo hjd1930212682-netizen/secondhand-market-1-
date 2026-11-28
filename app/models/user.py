@@ -1,4 +1,3 @@
-# Author: 郝津德
 """用户账号、资料和信用分的数据模型。"""
 
 from datetime import datetime

@@ -1,4 +1,3 @@
-# Author: 杨云凇
 """商品发布、搜索、详情、上下架和软删除。"""
 
 from sqlalchemy import func, select
@@ -11,19 +10,16 @@ from app.services.presenters import category_data, goods_data, page_result
 
 
 def categories(db: Session) -> dict:
-    """查询全部分类；接收会话，返回统一列表结构。"""
     rows = db.scalars(select(Category).order_by(Category.id)).all()
     return page_result([category_data(row) for row in rows], len(rows))
 
 
 def validate_category(db: Session, category_id: int) -> None:
-    """确认分类存在；接收会话及 ID，不返回值。"""
     if db.get(Category, category_id) is None:
         raise BusinessError("分类不存在")
 
 
 def create_goods(db: Session, user: User, payload: GoodsIn) -> dict:
-    """发布商品；接收会话、卖家和表单，返回新商品。"""
     validate_category(db, payload.category_id)
     goods = Goods(seller_id=user.id, **payload.model_dump(), status="在售")
     db.add(goods)
@@ -88,7 +84,6 @@ def detail(db: Session, goods_id: int) -> dict:
 
 def search(db: Session, keyword: str, category_id: int | None, sort: str,
            page: int, size: int) -> dict:
-    """过滤并分页在售商品；接收查询条件，返回统一列表结构。"""
     query = select(Goods, User).join(User, Goods.seller_id == User.id).where(Goods.status == "在售")
     if keyword.strip():
         term = f"%{keyword.strip()}%"

@@ -1,4 +1,3 @@
-# Author: 郝津德
 """用户收藏的添加、移除和列表接口。"""
 
 from typing import Annotated
@@ -33,6 +32,5 @@ def remove(goods_id: int, user: Annotated[User, Depends(current_user)],
 @router.get("")
 def listing(user: Annotated[User, Depends(current_user)], db: Annotated[Session, Depends(get_db)],
             page: int = Query(1, ge=1), size: int = Query(12, ge=1, le=100)) -> dict:
-    """接收分页条件，返回本人收藏列表。"""
     return social.list_favorites(db, user, page, size)
 

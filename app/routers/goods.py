@@ -1,4 +1,3 @@
-# Author: 杨云凇
 """商品增改查、状态、软删除及分类路由。"""
 
 from typing import Annotated
@@ -40,14 +39,12 @@ def list_goods(db: Annotated[Session, Depends(get_db)], keyword: str = "",
 @router.put("/goods/{id}")
 def update(id: int, payload: GoodsIn, user: Annotated[User, Depends(current_user)],
            db: Annotated[Session, Depends(get_db)]) -> dict:
-    """接收商品 ID 和更新字段，返回本人商品。"""
     return goods.update_goods(db, id, user, payload)
 
 
 @router.put("/goods/{id}/status")
 def status(id: int, payload: GoodsStatusIn, user: Annotated[User, Depends(current_user)],
            db: Annotated[Session, Depends(get_db)]) -> dict:
-    """接收商品 ID 和上下架状态，返回更新结果。"""
     return goods.change_status(db, id, user, payload.status)
 
 
@@ -60,6 +57,5 @@ def delete(id: int, user: Annotated[User, Depends(current_user)],
 
 @router.get("/goods/{id}")
 def detail(id: int, db: Annotated[Session, Depends(get_db)]) -> dict:
-    """接收商品 ID，返回详情并计一次浏览。"""
     return goods.detail(db, id)
 

@@ -1,4 +1,3 @@
-# Author: 郝津德
 """站内消息与收藏业务；评价业务在 D7 拆到 services/reviews.py。"""
 
 from sqlalchemy import and_, func, or_, select, update
@@ -48,7 +47,6 @@ def list_favorites(db: Session, user: User, page: int, size: int) -> dict:
 
 
 def send_message(db: Session, user: User, payload: MessageIn) -> dict:
-    """发送消息；接收会话、发件人和消息字段，返回新消息。"""
     if db.get(User, payload.receiver_id) is None:
         raise NotFound("收件人不存在")
     if payload.receiver_id == user.id:

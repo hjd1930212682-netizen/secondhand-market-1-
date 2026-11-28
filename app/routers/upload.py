@@ -1,4 +1,3 @@
-# Author: 杨云凇
 """登录用户图片上传接口。"""
 
 from pathlib import Path

@@ -1,4 +1,3 @@
-# Author: 郝津德
 """用户与商品之间去重的收藏关系。"""
 
 from datetime import datetime

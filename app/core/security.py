@@ -1,4 +1,3 @@
-# Author: 郝津德
 """bcrypt 密码验证与 JWT 签发。"""
 
 from datetime import datetime, timedelta, timezone
@@ -15,7 +14,6 @@ ALGORITHM = "HS256"
 
 
 def hash_password(password: str) -> str:
-    """接收明文密码，返回 bcrypt 哈希。"""
     return PASSWORDS.hash(password)
 
 
@@ -25,7 +23,6 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def create_token(user_id: int) -> str:
-    """接收用户 ID，返回含过期时间的 JWT。"""
     settings = get_settings()
     expires = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
     return jwt.encode({"sub": str(user_id), "exp": expires}, settings.jwt_secret, algorithm=ALGORITHM)

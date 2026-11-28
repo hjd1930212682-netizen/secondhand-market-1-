@@ -1,4 +1,3 @@
-# Author: 郝津德
 """集中导入模型，供建表和元数据检查使用。"""
 
 from app.models.category import Category

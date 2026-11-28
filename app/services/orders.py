@@ -1,4 +1,3 @@
-# Author: 郝津德
 """订单创建、防超卖事务、状态流转与订单展示。"""
 
 import secrets
@@ -54,7 +53,6 @@ def get_order(db: Session, order_id: int, user_id: int, lock: bool = False) -> O
 
 
 def create_order(db: Session, goods_id: int, buyer: User) -> dict:
-    """行锁下创建订单并售出商品；接收会话、商品 ID 和买家，返回订单。"""
     try:
         # FOR UPDATE 必须与状态检查、插单和改状态处于同一事务。
         # 第二个买家会等待首单提交，再读取最新的“已售”状态。

@@ -1,4 +1,3 @@
-# Author: 郝津德
 """一键初始化数据库：建表 + 写入分类与演示数据。
 
 用法：
@@ -28,7 +27,6 @@ DEMO_PASSWORD = "pass1234"
 
 
 def create_tables(url: str) -> None:
-    """按 ORM 元数据建表；url 为数据库连接串，无返回值。"""
     engine = build_engine(url)
     Base.metadata.create_all(bind=engine)
     LOGGER.info("建表完成：%s", engine.url.render_as_string(hide_password=True))

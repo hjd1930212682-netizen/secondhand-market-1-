@@ -1,4 +1,3 @@
-# Author: 郝津德
 """定义 SQLAlchemy 基类、MySQL 引擎和请求级会话。"""
 
 from collections.abc import Generator
@@ -28,18 +27,15 @@ def build_engine(url: str) -> Engine:
 
 @lru_cache
 def get_engine() -> Engine:
-    """根据 DATABASE_URL 创建连接池；无参数，返回数据库引擎。"""
     return build_engine(get_settings().database_url)
 
 
 @lru_cache
 def get_session_factory() -> sessionmaker[Session]:
-    """创建会话工厂；无参数，返回关闭自动提交的工厂。"""
     return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
 
 
 def get_db() -> Generator[Session, None, None]:
-    """为一个请求提供会话；无参数，逐次产出 Session 并在结束时关闭。"""
     with get_session_factory()() as session:
         yield session
 

@@ -1,4 +1,3 @@
-# Author: 郝津德
 """订单唯一状态转移表，供权限校验和前端按钮生成共用。
 
 转移以「当前状态 + 目标状态 + 操作角色」三元组为键。这样同一跳转
@@ -26,7 +25,6 @@ ALL_STATUSES = ("PENDING", "PAID_PENDING", "COMPLETED", "CANCELLED")
 
 
 def available_actions(status: str, role: str) -> list[dict]:
-    """接收当前状态和当事人角色，返回该角色此刻可点的按钮字段。"""
     return [{"label": rule["label"], "to_status": target, "style": rule["style"]}
             for (source, target, actor), rule in TRANSITIONS.items()
             if source == status and actor == role]

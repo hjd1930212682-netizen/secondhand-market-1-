@@ -1,4 +1,3 @@
-# Author: 郝津德
 """一笔订单最多一条评价的数据库模型。"""
 
 from datetime import datetime

@@ -1,4 +1,3 @@
-# Author: 王昱皓
 """注册登录、资料修改、密码管理和用户商品查询。"""
 
 from sqlalchemy import select
@@ -13,7 +12,6 @@ from app.services.presenters import goods_data, page_result, user_data
 
 
 def register(db: Session, payload: RegisterIn) -> dict:
-    """创建用户；接收会话和注册资料，返回公开用户信息。"""
     if db.scalar(select(User.id).where(User.username == payload.username)):
         raise BusinessError("用户名已被注册", 409)
     user = User(username=payload.username, nickname=payload.nickname.strip(),
@@ -29,7 +27,6 @@ def register(db: Session, payload: RegisterIn) -> dict:
 
 
 def login(db: Session, payload: LoginIn) -> dict:
-    """验证账号密码；接收会话和凭据，返回 JWT 与用户资料。"""
     user = db.scalar(select(User).where(User.username == payload.username))
     if user is None or not verify_password(payload.password, user.password_hash):
         raise BusinessError("用户名或密码错误", 401)
@@ -37,7 +34,6 @@ def login(db: Session, payload: LoginIn) -> dict:
 
 
 def get_public_user(db: Session, user_id: int) -> dict:
-    """读取用户主页；接收会话和 ID，返回公开资料。"""
     user = db.get(User, user_id)
     if user is None:
         raise NotFound("用户不存在")
