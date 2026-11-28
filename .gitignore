@@ -11,3 +11,11 @@ frontend/uploads/*
 
 # 报告排版核对时由 PDF 逐页导出的位图，可随时重生成，不入库
 docs/_preview/
+
+# Word 打开文档时生成的隐藏锁文件，含本机用户名，不能入库
+~$*
+
+# 截图是交付包素材（scripts/package.py 会复制进 05_截图素材），
+# 体积大且可由说明重截，故只保留目录说明，图片不入库
+docs/screenshots/*
+!docs/screenshots/README.md
