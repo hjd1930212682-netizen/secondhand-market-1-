@@ -11,7 +11,10 @@ fig3_modules       功能模块划分与责任人
 fig4_order_state   订单状态机
 fig5_flow          核心业务流程图
 fig6_usecase       用例图
-fig7_gitlog        Git 提交历史（数据取自 git log）
+fig7_gitlog        Git 提交历史（终端中 git log 的真实截图）
+
+fig_a13_top / fig_a13_bottom
+                   附录 A 的接口总览长截图，按空白带切成上下两张
 
 用法：python scripts/make_figures.py
 输出：docs/figures/*.png
@@ -552,53 +555,67 @@ BASE_REV = "c1f2190"
 
 
 def build_gitlog() -> Path:
-    """第七张图：按 git log 真实输出渲染最近 18 条提交（截至 BASE_REV）。"""
-    rev = BASE_REV
-    probe = subprocess.run(["git", "rev-parse", "--verify", rev], cwd=ROOT,
-                           capture_output=True, text=True)
-    if probe.returncode != 0:
-        rev = "HEAD"
-    fmt = "%h%x09%ad%x09%an%x09%s"
-    raw = subprocess.run(
-        ["git", "log", rev, f"--pretty=format:{fmt}", "--date=format:%m-%d", "-18"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout.strip().splitlines()
-    total = subprocess.run(["git", "rev-list", "--count", rev], cwd=ROOT,
-                           capture_output=True, text=True, check=True).stdout.strip()
+    """第七张图：直接采用终端里 git log 的真实截图。
 
-    c = Canvas(453, 300, bg="#eef2f8")
-    c.rect((4, 4, 449, 296), fill="#1e2430", outline="#38414f", width=0.8, radius=5)
-    c.d.rounded_rectangle([4 * S, 4 * S, 449 * S, 20 * S], radius=5 * S, fill="#2b3342")
-    c.d.rectangle([4 * S, 14 * S, 449 * S, 20 * S], fill="#2b3342")
-    for i, col in enumerate(("#e06c6c", "#e0c06c", "#6ec08a")):
-        c.d.ellipse([(12 + i * 8) * S, 9 * S, (17 + i * 8) * S, 14 * S], fill=col)
-    c.text((226, 12), "git log --oneline --graph -18", size=6.2, fill="#c9d3e0",
-           anchor="mm", fnt=mono(6.2))
+    早期版本用 Canvas 重绘过一版，为贴近终端还画了窗口按钮与命令提示符，
+    但重绘的「截图」一旦被对照就能看出路径、窗口样式对不上，反而比清晰度更成问题。
+    现改为直接使用 05_截图素材 中的原图，与正文口径完全一致。
+    """
+    src = ROOT / "docs" / "screenshots" / "17_Git历史.png"
+    if not src.exists():
+        raise FileNotFoundError(f"缺少 Git 历史截图：{src}")
+    dst = OUT / "fig7_gitlog.png"
+    Image.open(src).save(dst)
+    return dst
 
-    c.text((12, 26), "PS D:\\secondhand-market> git log --oneline --graph -18", size=6.2,
-           fill="#9fe0a8", fnt=mono(6.2))
-    c.text((12, 36), f"共 {total} 次提交 · 4 位作者 · main 与 origin/main 同步", size=6.0,
-           fill="#7f8ea3")
 
-    y = 48
-    for line in raw:
-        parts = line.split("\t")
-        if len(parts) != 4:
-            continue
-        sha, date, author, msg = parts
-        c.text((12, y), "*", size=6.2, fill="#9fe0a8", fnt=mono(6.2))
-        c.text((20, y), sha, size=6.0, fill="#e0c07a", fnt=mono(6.0))
-        c.text((48, y), date, size=6.0, fill="#7f8ea3", fnt=mono(6.0))
-        c.text((72, y), author, size=6.2, fill=AUTHOR_COLOR.get(author, "#c9d3e0"))
-        c.text((98, y), msg, size=6.2, fill="#dbe3ee")
-        y += 12.6
+# --------------------------------------------- 图 A-14 / A-15 接口总览分图
+def build_api_overview() -> tuple[Path, Path]:
+    """把「接口总览」整页长截图在空白带处切成上下两张。
 
-    c.text((12, y + 4), "（灰：日期　黄：短哈希　彩色：提交人　白：提交说明）", size=5.8,
-           fill="#7f8ea3")
-    return c.save("fig7_gitlog.png")
+    13_接口总览.png 是 1692×3932 的整页长图，按 16 cm 宽插入正文后会高达
+    37 cm，超出版心；Word 只能反过来把图缩到 7 cm 宽，Swagger 的小字就不可读。
+    因此在页面中段的空白带处切开，上下各按 16 cm 宽插入，配图 A-14 / A-15。
+
+    切点不写死像素：从上往下扫，取 40% 高度之后第一条「整行接近纯白、
+    且连续不少于 40 像素」的空白带的起始行。截图内容变长、分节位置移动后
+    重跑脚本，切点仍落在分节间隙上，不会把某一行字切成两半。
+    """
+    src = ROOT / "docs" / "screenshots" / "13_接口总览.png"
+    if not src.exists():
+        raise FileNotFoundError(f"缺少接口总览截图：{src}")
+    im = Image.open(src).convert("RGB")
+    w, h = im.size
+    px = im.load()
+
+    def is_blank(y: int) -> bool:
+        return all(min(px[x, y]) > 245 for x in range(0, w, 6))
+
+    cut = h // 2
+    band_start = None
+    for y in range(int(h * 0.4), h):
+        if is_blank(y):
+            if band_start is None:
+                band_start = y
+        elif band_start is not None:
+            if y - band_start >= 40:
+                cut = band_start
+                break
+            band_start = None
+
+    top = OUT / "fig_a13_top.png"
+    bottom = OUT / "fig_a13_bottom.png"
+    for dst, box in ((top, (0, 0, w, cut)), (bottom, (0, cut, w, h))):
+        part = im.crop(box)
+        # 与附录其余截图同一目标宽度：16 cm 下约 206 dpi，够打印，
+        # 又不至于让 27 张图把 Word 的 PDF 导出拖到卡死（详见 make_report.shot）。
+        if part.width > 1300:
+            part = part.resize((1300, round(part.height * 1300 / part.width)), Image.LANCZOS)
+        part.save(dst)
+    return top, bottom
 
 
 if __name__ == "__main__":
     for f in (build_er(), build_architecture(), build_modules(), build_state(),
-              build_flow(), build_usecase(), build_gitlog()):
+              build_flow(), build_usecase(), build_gitlog(), *build_api_overview()):
         print(f"已生成 {f.relative_to(ROOT)}")
