@@ -6,7 +6,7 @@
 # literals in a .ps1 file get mangled on some machines. The document name is found
 # by wildcard instead of being written out here.
 #
-# Five things learned the hard way, all encoded below:
+# Four things learned the hard way, all encoded below:
 #
 #   * Word's COM Documents.Open() does not fail on a path with Chinese characters --
 #     it just never returns (measured > 4 min, no error). So the work happens in an
@@ -21,18 +21,13 @@
 #   * Do NOT set $word.Options.UpdateLinksAtOpen = $false. Every hang reproduced so
 #     far had that line set, every clean run did not. It looks harmless; it is not.
 #
-#   * ExportAsFixedFormat() crashes the Word instance once the document carries
-#     seven 2x-resolution figures; SaveAs2(..., 17) exports the same PDF in ~13 s.
-#     ExportAsFixedFormat stays as a fallback only. Document.Close()/Quit() block
-#     forever after the export (some invisible dialog), so each phase kills only the
-#     WINWORD processes it started itself and then copies its output back to docs/.
-#
-#   * Phase 2 is still flaky: on the same unchanged document SaveAs2 sometimes
-#     returns in ~13 s and sometimes never returns (Word sits at 100% CPU, no
-#     error). A blocking COM call cannot be timed out from inside the script, so
-#     there is no retry here -- if "pdf" is not printed within a minute, kill
-#     WINWORD in Task Manager and run the script again. Nothing is corrupted by
-#     the retry: phase 1 only re-updates the TOC and phase 2 overwrites the PDF.
+#   * A whole-document export does not finish once the appendix screenshots are
+#     embedded (48 pages, 27 images): SaveAs2 and ExportAsFixedFormat both run
+#     for 7+ minutes with no file and no error. Exporting in 12-page ranges,
+#     each in its own Word instance, takes 20-40 s per range; merge_pdf.py then
+#     stitches the ranges back together. Document.Close()/Quit() block forever
+#     after an export (some invisible dialog), so each range kills only the
+#     WINWORD processes it started itself.
 param([string]$DocsDir)
 
 $ErrorActionPreference = 'Stop'
@@ -87,8 +82,8 @@ $tmpPdf = Join-Path $work 'report.pdf'
 # ---- phase 1: resolve the TOC field and save the .docx ----------------------
 # python-docx can only write a placeholder; page numbers need Word's layout.
 # TOC 1 / TOC 2 styles only exist after the first field update, so they are
-# compressed afterwards. Single line spacing keeps the 28-page report at 28
-# pages instead of spilling the TOC onto a second page.
+# compressed afterwards. Single line spacing keeps the TOC on one page instead
+# of spilling onto a second one.
 Copy-Item -LiteralPath $src.FullName -Destination $tmpDocx -Force
 $keep = Get-WinwordIds
 try {
@@ -118,24 +113,57 @@ finally {
 }
 Copy-Back -From $tmpDocx -To $src.FullName
 
-# ---- phase 2: export the PDF from the now-resolved .docx --------------------
-# SaveAs2 is the fast path here; see the header note about ExportAsFixedFormat
-# and about this phase occasionally hanging.
-$keep = Get-WinwordIds
-try {
-    $word = New-Object -ComObject Word.Application
-    $word.Visible = $false
-    $word.DisplayAlerts = 0
+# ---- phase 2: export the PDF in page chunks, then merge --------------------
+# Word cannot export this document in one go: with 28 pages of text plus 20
+# full-page appendix screenshots, both SaveAs2(...,17) and a whole-document
+# ExportAsFixedFormat run for 7+ minutes without producing a file, while the
+# same document splits cleanly into 12-page ranges that finish in 20-40 s each.
+# The page ranges are just an export trick -- page numbers and footers are laid
+# out by Word and baked into each page, so the merged PDF is identical to what
+# a single export would have produced.
+#
+# Each chunk gets a fresh Word instance on purpose: a reused instance is what
+# hangs, and killing Word between chunks also drops whatever dialog it raised.
+#
+# The PDF must be written into docs/, not into the ASCII scratch directory:
+# when Word is started from a sandboxed shell, its PDF writer hangs forever on
+# a %TEMP% target (no error, no file) while the same export into the project
+# directory finishes in seconds.
+$chunk = 12
+$parts = @()
+for ($from = 1; $from -le $pages; $from += $chunk) {
+    $to = [Math]::Min($from + $chunk - 1, $pages)
+    $part = Join-Path $DocsDir ('_part_{0:D2}.pdf' -f $from)
+    if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
 
-    $doc = $word.Documents.Open($tmpDocx, $false, $false, $false)
+    $keep = Get-WinwordIds
     try {
-        $doc.SaveAs2($tmpPdf, 17)            # 17 = wdFormatPDF
-    } catch {
-        $doc.ExportAsFixedFormat($tmpPdf, 17)
+        $word = New-Object -ComObject Word.Application
+        $word.Visible = $false
+        $word.DisplayAlerts = 0
+
+        # Export from the copy in docs/, not from the %TEMP% one: opening the
+        # temp copy for export hangs this machine (same 7-minute spin as a
+        # whole-document export), while the docs/ copy exports fine even though
+        # its path is Chinese. Docs/ is already TOC-resolved by phase 1.
+        $doc = $word.Documents.Open($src.FullName, $false, $true, $false)
+        # 3 = wdExportFromTo, 0 = print quality, 17 = wdFormatPDF
+        $doc.ExportAsFixedFormat($part, 17, $false, 0, 3, $from, $to, 0,
+                                 $true, $true, 1, $true, $true, $false)
     }
-    Write-Output ("pdf  : " + $pdfPath)
+    finally {
+        Stop-NewWinword -Keep $keep
+    }
+
+    if (-not (Test-Path -LiteralPath $part)) { throw "chunk $from-$to produced nothing" }
+    Write-Output ("page  : {0,2}-{1,-2} ok" -f $from, $to)
+    $parts += $part
 }
-finally {
-    Stop-NewWinword -Keep $keep
-}
-Copy-Back -From $tmpPdf -To $pdfPath
+
+$py = Join-Path $PSScriptRoot '..\.venv\Scripts\python.exe'
+& $py (Join-Path $PSScriptRoot 'merge_pdf.py') $pdfPath @parts
+if ($LASTEXITCODE -ne 0) { throw 'merge_pdf.py failed' }
+foreach ($p in $parts) { Remove-Item -LiteralPath $p -Force }
+
+Write-Output ("pdf  : " + $pdfPath)
+Write-Output ("pages: " + $pages)

@@ -13,6 +13,7 @@
     4 编码实现与版本控制（4.1 状态机 / 4.2 下单事务 / 4.3 其他要点 / 4.4 Git / 4.5 代码规范）
     5 测试与质量保证（5.1 策略 / 5.2 用例表 / 5.3 缺陷 / 5.4 并发 / 5.5 反馈修复）
     6 项目总结与反思（6.1 亮点与不足 / 6.2 改进 / 6.3 个人贡献度）
+    致谢 → 参考文献 → 附录 A（20 张运行截图，编号 A-1 至 A-20）
 
 字体与版式：正文宋体小四、行距 1.5、首行缩进 2 字符；标题黑体；
 A4 纸张，页边距上下 2.54 cm、左右 2.5 cm；正文节带「第 X 页」页脚，封面无页码。
@@ -20,6 +21,7 @@ A4 纸张，页边距上下 2.54 cm、左右 2.5 cm；正文节带「第 X 页�
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 from docx import Document
@@ -30,21 +32,30 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
+from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DOCS = PROJECT_ROOT / "docs"
 FIGURES = DOCS / "figures"
+SHOTS = DOCS / "screenshots"
 OUTPUT = DOCS / "实验报告.docx"
+
+# 所有插图统一归一化：转 RGB、最长边不超过 1400 px、JPEG(q80) 重编码。
+# 原尺寸 PNG（27 张共约 7.2 MB）会让 Word 在导出 PDF 时的分页重算阶段卡死；
+# 归一化后总量降到 2 MB 以下，Word 可顺利导出。见 normalize_image() 说明。
+MAX_SHOT_PX = 1400
+MAX_IMAGE_PX = 1400
 
 SONG, HEI, MONO, WEST = "宋体", "黑体", "Consolas", "Times New Roman"
 
-# 姓名、学号、角色与提交数。提交数口径：git shortlog -sn HEAD @ c1f2190，
-# 合计 52 次；报告文档自身的提交不计入，避免「统计对象包含统计结果」的循环。
+# 姓名、学号、角色与提交数。提交数口径：git shortlog -sn ac1f768，
+# 合计 74 次——ac1f768 是附录与截图定稿的那次提交，之后再入库的报告与打包
+# 提交不计入，否则统计对象包含统计结果，改一次稿就要改一次数字。
 MEMBERS = [
-    ("郝津德", "2518040124", "组长 / 后端架构", "35"),
+    ("郝津德", "2518040124", "组长 / 后端架构", "56"),
     ("王昱皓", "2518040121", "前端负责人", "4"),
     ("杨云凇", "2518040214", "商品模块", "4"),
-    ("安远", "2518040216", "测试与文档", "9"),
+    ("安远", "2518040216", "测试与文档", "10"),
 ]
 
 COURSE = "操作系统与工具链"
@@ -184,11 +195,48 @@ def table(doc, header: list[str], rows: list[list[str]], widths: list[float] | N
     t.rows[0]._tr.get_or_add_trPr().append(header_flag)
 
 
-def figure(doc, filename: str, cap: str, width: float = 16.0) -> None:
-    """插入一张设计图并配图题。"""
-    path = FIGURES / filename
+def normalize_image(path: Path, max_side: int = MAX_IMAGE_PX) -> Path:
+    """把任意插图归一化成小体积 JPEG，返回缓存文件绝对路径。
+
+    PIL 打开 → 合成到白底并转 RGB → 最长边超过 max_side 时等比缩放 →
+    以 quality=80, optimize=True 存为 JPEG 到 %TEMP%\\report-img\\ 下。
+    缓存路径由「源目录名 + 源文件名」决定，稳定可复现；已是本函数产物的
+    路径直接返回，避免 figure() 与 shot() 串联时二次重编码。
+    """
+    cache = Path(tempfile.gettempdir()) / "report-img"
+    cache.mkdir(parents=True, exist_ok=True)
+    if path.parent == cache and path.suffix.lower() in {".jpg", ".jpeg"}:
+        return path
+    output = cache / (path.parent.name + "_" + path.stem + ".jpg")
+    with Image.open(path) as source:
+        if source.mode in {"RGBA", "LA", "P"}:
+            rgba = source.convert("RGBA")
+            background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+            image = Image.alpha_composite(background, rgba).convert("RGB")
+        else:
+            image = source.convert("RGB")
+        width_px, height_px = image.size
+        longest = max(width_px, height_px)
+        if longest > max_side:
+            ratio = max_side / longest
+            image = image.resize(
+                (max(1, round(width_px * ratio)), max(1, round(height_px * ratio))),
+                Image.LANCZOS,
+            )
+        image.save(output, "JPEG", quality=80, optimize=True)
+    return output
+
+
+def figure(doc, filename, cap: str, width: float = 16.0) -> None:
+    """插入一张图并配图题；filename 可传图名（取自 figures/）或完整路径。
+
+    所有正文设计图都必须经 normalize_image() 归一化后才嵌入，
+    避免原尺寸 PNG 触发 Word 导出 PDF 时的分页重算死循环。
+    """
+    path = filename if isinstance(filename, Path) else FIGURES / filename
     if not path.exists():
         raise FileNotFoundError(f"缺少设计图：{path}")
+    image_path = normalize_image(path, MAX_IMAGE_PX)
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(8)
@@ -196,8 +244,30 @@ def figure(doc, filename: str, cap: str, width: float = 16.0) -> None:
     # 图与图题必须同页：图片段落设「与下段同页」，
     # 否则图正好排到页底时，图题会单独掉到下一页，读者先看到一行图号再翻页找图。
     p.paragraph_format.keep_with_next = True
-    p.add_run().add_picture(str(path), width=Cm(width))
+    p.add_run().add_picture(str(image_path), width=Cm(width))
     caption(doc, cap)
+
+
+def shot(doc, filename: str, cap: str, max_w: float = 16.0, max_h: float = 21.5) -> None:
+    """插入一张运行截图。
+
+    截图宽高比不统一，长列表页整页截图按 16 cm 宽会高达 26 cm，超出版心。
+    故先按版心宽度算，超过 max_h 时改用高度反推宽度，保证图不出血、图题不另翻页。
+
+    插入前同样走 normalize_image(..., MAX_SHOT_PX)：转 RGB、最长边压到
+    MAX_SHOT_PX、JPEG 重编码。原始截图（1692~2794 像素）按原样嵌入时，
+    27 张图共 6.3 MB，Word 导出 PDF 会在分页重算阶段卡死；归一化后恢复正常。
+    """
+    path = SHOTS / filename
+    if not path.exists():
+        raise FileNotFoundError(f"缺少运行截图：{path}")
+    normalized = normalize_image(path, MAX_SHOT_PX)
+    with Image.open(normalized) as image:
+        w_px, h_px = image.size
+    width = max_w
+    if width * h_px / w_px > max_h:
+        width = max_h * w_px / h_px
+    figure(doc, normalized, cap, width)
 
 
 def add_field(paragraph, instruction: str, placeholder: str = "") -> None:
@@ -323,7 +393,7 @@ def build_abstract(doc) -> None:
          "测试以 pytest 与 FastAPI TestClient 编写 110 项用例，覆盖正常流、边界值与异常流，"
          "其中五个买家并发抢购在真实 MySQL 上验证为一单成功、四单返回 409。")
     para(doc,
-         "项目全程使用 Git 管理，按十一个阶段分批入库，共 52 次提交（截至 c1f2190），本地仓库与远程仓库保持同步。"
+         "项目全程使用 Git 管理，按十一个阶段分批入库，共 74 次提交（截至 ac1f768），本地仓库与远程仓库保持同步。"
          "报告按老师给定的章节结构组织：需求分析给出业务流程图与用例图，系统设计给出分层架构、"
          "功能模块、ER 与接口文档，编码实现部分逐一说明两个技术难点，"
          "最后按人统计贡献度并给出改进方向。")
@@ -373,7 +443,7 @@ def build_chapter1(doc) -> None:
           [["郝津德", "组长 / 后端架构",
             "core、models、services（订单/状态机/消息/收藏）、sql、交付脚本",
             "七张表 ORM、JWT 鉴权与统一异常、三元键状态机、行锁防超卖、上传服务、报告与打包脚本",
-            "35"],
+            "56"],
            ["王昱皓", "前端负责人",
             "css/style.css、js/api.js、js/common.js、登录注册与个人中心",
             "请求封装与 401 统一跳转、导航与页脚注入、全站样式与三档响应式、资料与改密",
@@ -385,9 +455,9 @@ def build_chapter1(doc) -> None:
            ["安远", "测试与文档",
             "tests（110 项用例）、services/reviews.py、订单与互动页",
             "评价模块与评分统计、110 项用例、并发验证、缺陷追踪与接口文档校对",
-            "9"]],
+            "10"]],
           widths=[1.5, 2.2, 4.3, 6.2, 1.8])
-    caption(doc, "表 1-1　团队角色分工与提交情况（截至 c1f2190，共 52 次提交）")
+    caption(doc, "表 1-1　团队角色分工与提交情况（截至 ac1f768，共 74 次提交）")
     para(doc,
          "计划贡献比例为 35%／22%／22%／21%，该比例用于分配工作量，"
          "不作为实际贡献的既成结论。实际贡献应以提交内容、代码审查意见与测试产出综合判断，"
@@ -746,6 +816,9 @@ def build_chapter4(doc) -> None:
          "联调时改为调用 /api/messages/unread-count 取真实数字：为零不显示，"
          "有未读才显示数量。这个接口此前已在文档里列出却从未被调用，"
          "属于典型的「文档有、代码无」，也说明接口文档需要在联调阶段逐条对账。")
+    para(doc,
+         "本节所述功能的实际操作界面见附录 A：图 A-1 为服务启动，图 A-2 至图 A-13 按买家端与卖家端"
+         "的操作顺序排列，图 A-14 至图 A-16 为接口总览与数据库结构。")
 
     heading(doc, "4.4　Git 提交历史与分支管理", 2)
     para(doc,
@@ -753,7 +826,7 @@ def build_chapter4(doc) -> None:
          "模块之间几乎没有交叉修改，单分支配合每日小步提交的冲突成本低于维护多条分支的合并成本。"
          "四人各自配置学校邮箱身份，提交记录可按人追溯；本地与远程保持同步，"
          "每次阶段收尾都先 pull 再 push，避免出现孤儿提交。")
-    figure(doc, "fig7_gitlog.png", "图 4-2　Git 提交历史（git log 导出，截取至 c1f2190，最近 18 条，按提交人着色）")
+    figure(doc, "fig7_gitlog.png", "图 4-2　Git 提交历史（PowerShell 中执行 git log --graph，最近 22 条）")
     para(doc,
          "提交信息统一采用「类型(模块): 说明」格式，类型取值 feat、fix、test、docs、style、refactor、chore。"
          "提交内容遵循两条纪律：一是不使用 git add -A 或 git add .，"
@@ -761,10 +834,12 @@ def build_chapter4(doc) -> None:
          "二是提交信息说明取舍原因而不只是结果，"
          "例如「先判归属再判状态」这类改动，半年后回看仍能明白为什么改。"
          "表 4-2 为各类型提交的实际分布。"
-         "统计口径上，表 1-1 与第 6 章的提交数一律截至 c1f2190（第 52 次提交）："
-         "报告本身也是被提交的对象，若把「生成报告的这几次提交」也计入统计，"
-         "每改一次稿总数就要改一次，等于统计对象包含统计结果，永远对不齐；"
-         "故文档类提交不计入口径，读者用 git log 查到 c1f2190 即可复算。")
+         "统计口径上，表 1-1 与第 6 章的提交数一律截至 ac1f768（第 74 次提交），"
+         "即附录与截图定稿的那一刻：报告本身也是被提交的对象，"
+         "若把「生成报告的这几次提交」也计入统计，每改一次稿总数就要改一次，"
+         "等于统计对象包含统计结果，永远对不齐。"
+         "读者执行 git shortlog -sn ac1f768 即可复算到同一组数字，"
+         "而 git log --oneline | wc -l 读到的会略多于 74，差额正是报告与交付包的提交。")
     table(doc,
           ["类型", "含义", "示例"],
           [["feat", "新增功能模块", "feat(订单): 实现状态机流转与防超卖下单事务"],
@@ -780,7 +855,7 @@ def build_chapter4(doc) -> None:
          "提交节奏与开发阶段对应：D1 建骨架与数据模型，D2 做鉴权基建，"
          "D3 至 D5 按模块逐个落地，D7 之后进入联调与测试，每个修复单独成一条提交并注明所属缺陷。"
          "这样即使不看代码，只读提交历史也能还原「哪一天做了什么、为什么改」。"
-         "完整的 52 条记录与每人明细见 docs/进度日志.md，"
+         "完整的 74 条记录与每人明细见 docs/进度日志.md，"
          "阶段划分见前文表 1-3。")
 
     heading(doc, "4.5　代码规范说明", 2)
@@ -829,7 +904,7 @@ def build_chapter5(doc) -> None:
     para(doc,
          "当前共 110 项用例，0 项跳过，按文件分布如表 5-1。"
          "正常流约占三成，边界值与异常流合计约七成，这是刻意的：正常流一旦跑不通，"
-         "开发时立刻就会知道；异常流才是长期潜伏的地方。")
+         "开发时立刻就会知道；异常流才是长期潜伏的地方。全量运行结果见图 A-20。")
     table(doc,
           ["测试文件", "项数", "正常流", "边界值", "异常流", "主要覆盖点"],
           [["test_auth.py", "27", "7", "10", "10", "注册登录改密、令牌校验、字段长度上下界、资料全量替换语义"],
@@ -892,7 +967,7 @@ def build_chapter5(doc) -> None:
     para(doc,
          "并发用例创建五个买家账号，用线程池同时向同一件商品下单，断言恰好一单返回 201、"
          "其余四单返回 409，且订单表中只有一条记录、商品状态为已售。"
-         "实际运行结果为 1 条 201 与 4 条 409，与设计预期一致。")
+         "实际运行结果为 1 条 201 与 4 条 409，与设计预期一致，终端输出见图 A-18。")
     para(doc,
          "这个用例曾经失败过一次：MySQL 刚启动、测试库刚被清空重建后立刻发起并发，"
          "偶发出现两单同时通过校验。排查后判断是建表后立即取锁、"
@@ -932,7 +1007,7 @@ def build_chapter6(doc) -> None:
            ["测试", "正常流、边界值、异常流", "110 项通过，0 跳过"],
            ["并发", "同一商品只能成交一次", "5 并发：1 单 201、4 单 409"],
            ["状态机", "规则只写一处，前后端一致", "6 条转移，按钮由 available_actions 生成"],
-           ["版本控制", "按阶段分批入库，本地与远程同步", "截至 c1f2190 共 52 次提交，main 一致"]],
+           ["版本控制", "按阶段分批入库，本地与远程同步", "截至 ac1f768 共 74 次提交，main 一致"]],
           widths=[2.6, 6.4, 6.4])
     caption(doc, "表 6-1　目标与完成情况对照")
 
@@ -951,7 +1026,7 @@ def build_chapter6(doc) -> None:
          "长会话会一次性返回全部记录。其三是图片上传只落本地磁盘，没有压缩也没有对象存储，"
          "换机部署时 uploads 目录必须手工迁移。")
     para(doc,
-         "还有一处属于分工口径的不足：商品模块的代码行数（245 行）明显低于其他三人，"
+         "还有一处属于分工口径的不足：商品模块的代码行数（236 行）明显低于其他三人，"
          "与其 22% 的计划占比并不匹配。原因不是工作没做，而是这个模块的实现最薄——"
          "后端逻辑被订单与状态机吸收，前端页面逻辑又集中在公共的 pages.js 里，"
          "按文件统计时两部分都不落在它名下。这件事故意写出来："
@@ -986,42 +1061,42 @@ def build_chapter6(doc) -> None:
          "「本人主责文件的物理行数（wc -l，含注释与空行）」，按表 1-1 的模块归属汇总，"
          "由 scripts/count_lines.py 复算——脚本随仓库提交，改完代码重跑即可核对；"
          "frontend/js/pages.js 是四人共写的文件，按 240 行单列、不摊到个人；"
-         "郝津德另写 2380 行交付脚本（绘图、报告生成、打包、建库），未计入产品代码。")
+         "郝津德另写 2651 行交付脚本（绘图、报告生成、打包、建库），未计入产品代码。")
     table(doc,
-          ["姓名", "代码行数", "提交数", "解决的具体问题", "占比"],
-          [["郝津德", "1096", "35",
+          ["姓名", "代码行数", "提交数", "解决的具体问题", "计划占比"],
+          [["郝津德", "1047", "56",
             "七张表 ORM 与 14 条外键；三元键状态机（BUG-03）；行锁防超卖；静态挂载顺序；统一异常与错误码",
             "35%"],
-           ["王昱皓", "1688", "4",
+           ["王昱皓", "1678", "4",
             "401 统一跳转与令牌注入；未读角标接真实数量；三档响应式断点；十四页样式收口", "22%"],
-           ["杨云凇", "245", "4",
+           ["杨云凇", "236", "4",
             "商品 CRUD 与软删除；搜索条件复用使总数与列表自洽；编辑与上下架出参补全", "22%"],
-           ["安远", "1557", "9",
+           ["安远", "1543", "10",
             "110 项用例；上传 14 项并做反向验证（BUG-09）；评价模块；并发用例改读配置（BUG-05）",
             "21%"]],
           widths=[1.6, 2.1, 1.3, 9.1, 1.3])
     caption(doc, "表 6-2　个人贡献度统计（代码行数、提交数与解决的具体问题）")
 
     para(doc,
-         "郝津德（组长，35 次提交，1096 行）：负责项目骨架、七张表设计、鉴权与统一异常、"
+         "郝津德（组长，56 次提交，1047 行）：负责项目骨架、七张表设计、鉴权与统一异常、"
          "订单状态机、消息与收藏模块以及最终交付打包。"
          "体会最深的是「先想清楚再写」的收益：状态机的键从二元改三元只改了一个文件，"
          "但如果没有这一步，权限判断会散落到路由与页面里，后续每次改规则都要翻遍全项目。"
          "打包脚本也做成可重复执行的，收工即可刷出可提交的交付物。")
     para(doc,
-         "王昱皓（前端负责人，4 次提交，1688 行）：负责前端公共层与用户模块。"
+         "王昱皓（前端负责人，4 次提交，1678 行）：负责前端公共层与用户模块。"
          "14 个页面如果各写一遍请求与错误处理，改一处规则要改十四次，"
          "因此先把 api.js、common.js 与 style.css 三个公共文件做扎实，页面只写渲染。"
          "体会是「未读角标」这类细节很影响可信度：红点永远亮着，用户三天就学会无视它，"
          "接了真实数字之后这个入口才有意义。")
     para(doc,
-         "杨云凇（商品模块，4 次提交，245 行）：负责商品模块与五个商品页面。"
+         "杨云凇（商品模块，4 次提交，236 行）：负责商品模块与五个商品页面。"
          "商品查询的复杂度不在单条 SQL，而在条件组合：关键词、分类、排序、分页任意叠加，"
          "且统计总数与取当页数据必须用同一套过滤条件，否则会出现总数与列表对不上。"
          "体会是先把过滤条件构造成一个可复用的表达式，再让统计与查询共用，"
          "比写两遍更不容易出错。软删除的代价是列表查询必须处处带状态条件。")
     para(doc,
-         "安远（测试与文档，9 次提交，1557 行）：负责评价模块、110 项用例与缺陷追踪。"
+         "安远（测试与文档，10 次提交，1543 行）：负责评价模块、110 项用例与缺陷追踪。"
          "最大的体会是边界值必须成对写：只测「越界被拒」，把最小长度误写成 4 时用例照样全绿，"
          "而三个字的用户名全都注册不了。补上传用例时又发现有个接口零覆盖——"
          "安全校验整段删掉也不会报错，因此补完之后特意做了反向验证。"
@@ -1084,6 +1159,110 @@ def build_references(doc) -> None:
         set_run(p.add_run(text), SONG, 10.5)
 
 
+def build_appendix(doc) -> None:
+    """附录 A：系统运行截图，按业务流顺序编号，正文按号引用。"""
+    heading(doc, "附录 A　系统运行截图", 1)
+    para(doc,
+         "本附录按业务流顺序给出系统的实际运行界面与验证证据，与正文 4.3 节的功能点一一对应。"
+         "截图取自 Windows 11 与 Edge，服务由 uvicorn 在 127.0.0.1:8000 启动，"
+         "数据库为 MySQL 8.0 的 secondhand_market，数据为演示数据（3 个账号、6 件商品、7 笔订单，"
+         "覆盖待付款、待收货、已完成、已取消四种状态）。浏览器窗口统一最大化、缩放 100%，"
+         "图内不含密码，昵称为真实成员的姓名。")
+
+    heading(doc, "A.1　运行环境与服务启动", 2)
+    para(doc,
+         "图 A-1 为服务启动日志：应用启动完成后监听 8000 端口，数据库连接自检通过；"
+         "健康检查接口返回 status 为 ok、database 为 connected。")
+    shot(doc, "00_启动服务.png", "图 A-1　Uvicorn 启动日志（127.0.0.1:8000）")
+
+    heading(doc, "A.2　买家端：浏览、检索与详情", 2)
+    para(doc,
+         "未登录状态即可浏览首页与商品列表，登录后才出现发布、下单、私信等入口。"
+         "图 A-2 的首页按上架时间倒序展示商品，首屏同时给出分类导航与搜索框。")
+    shot(doc, "01_首页.png", "图 A-2　首页（游客态，含分类导航与最新上架）")
+    para(doc,
+         "图 A-3 以关键词「键盘」检索并按最新发布排序，共返回 2 件在售商品，"
+         "与数据库中标题含该关键词且状态为在售的记录数一致。")
+    shot(doc, "02_商品列表.png", "图 A-3　商品列表（keyword=键盘，sort=newest）")
+    para(doc,
+         "图 A-4 为商品详情页。点击第二张缩略图后主图切换，右下角计数显示 2 / 2，"
+         "说明多图浏览可用；同屏可见价格、卖家信息与「立即购买」入口。")
+    shot(doc, "03_商品详情.png", "图 A-4　商品详情（多图切换至 2 / 2）")
+
+    heading(doc, "A.3　账号与个人中心", 2)
+    para(doc,
+         "图 A-5 为登录失败的情形：密码故意少输一位，页面顶部给出统一提示。"
+         "无论用户名不存在还是密码错误，提示文案都是「用户名或密码错误」，避免账号枚举。")
+    shot(doc, "05_登录.png", "图 A-5　登录页（密码错误时的统一提示）")
+    para(doc,
+         "图 A-6 为个人中心。上传头像并保存资料后，导航栏右上角的圆形头像同步替换，"
+         "说明资料保存与头像上传是两条独立链路、各自生效；密码修改单独提交，不随资料一起更新。")
+    shot(doc, "06_个人中心.png", "图 A-6　个人中心（头像上传并保存后）")
+
+    heading(doc, "A.4　卖家端：发布与管理", 2)
+    para(doc,
+         "图 A-7 为发布页。表单明确标注「最多 5 张，每张不超过 5 MB」，"
+         "该限制在服务端同样校验，前端提示只是提前告知，不承担安全职责。")
+    shot(doc, "04_发布商品.png", "图 A-7　发布商品（含图片数量与体积限制说明）")
+    para(doc,
+         "图 A-8 为「我的商品」。在售行可编辑、下架、删除；已售行只保留编辑与上架，"
+         "删除按钮一并禁用。按钮的可用状态由后端返回的可用动作决定，前端不自行推断状态。")
+    shot(doc, "07_我的商品.png", "图 A-8　我的商品（在售 1 件、已售 3 件，已售行按钮为禁用态）")
+
+    heading(doc, "A.5　订单、消息、收藏与评价", 2)
+    para(doc,
+         "图 A-9 为买家视角的订单列表，7 笔订单覆盖待付款、待收货、已完成、已取消四种状态，"
+         "卡片右侧的动作按钮随状态变化，待收货可确认收货，待付款可取消。")
+    shot(doc, "08_我的订单.png", "图 A-9　我的订单（买家视角，四种状态同屏）")
+    para(doc,
+         "图 A-10 为订单详情。该单 19:57 下单、21:08 完成，完成时间晚于创建时间且相隔一小时余，"
+         "与真实交易节奏一致；同屏可见双方昵称、成交金额与「已评价」标记。")
+    shot(doc, "09_订单详情.png", "图 A-10　订单详情（已完成并已评价）")
+    para(doc,
+         "图 A-11 为消息中心。会话按对方用户聚合，导航「消息」上的角标取未读数，"
+         "打开会话后未读清零，对应 4.3 节所述「角标接真实数量」的改动。")
+    shot(doc, "10_消息中心.png", "图 A-11　消息中心（与卖家的会话记录）")
+    para(doc, "图 A-12 为收藏页，三条记录与 favorites 表一致，可逐条取消收藏。")
+    shot(doc, "11_我的收藏.png", "图 A-12　我的收藏（3 条）")
+    para(doc,
+         "图 A-13 为评价页。评分为 1 至 5 星，评价内容做纯空白校验；"
+         "本图为填写状态，尚未提交，故订单仍保持「待评价」。")
+    shot(doc, "12_评价.png", "图 A-13　评价页（5 星，填写后未提交）")
+
+    heading(doc, "A.6　接口与数据库", 2)
+    para(doc,
+         "图 A-14 与图 A-15 为同一页 OpenAPI 文档的上下两段：30 个接口按 tags 分为 9 组，"
+         "上半为认证、用户、商品与分类，下半为订单、评价、收藏、消息、上传、系统。"
+         "分组与 3.4 节的接口清单一致。")
+    figure(doc, FIGURES / "fig_a13_top.png", "图 A-14　接口总览（上：认证、用户、商品与分类）", 16.0)
+    figure(doc, FIGURES / "fig_a13_bottom.png", "图 A-15　接口总览（下：订单、评价、收藏、消息、上传、系统）", 16.0)
+    para(doc,
+         "图 A-16 为 goods 表的字段与索引。联合索引 idx_goods_status_created 的列顺序为 "
+         "status 在前、created_at 在后，这正是 4.3 节列表查询能走索引并出现反向索引扫描的前提；"
+         "status 单列另有 MUL 标记，说明它被联合索引的最左列覆盖。")
+    shot(doc, "20_表结构.png", "图 A-16　goods 表结构（DESC 与 SHOW INDEX）")
+
+    heading(doc, "A.7　质量验证", 2)
+    para(doc,
+         "图 A-17 验证状态机：对处于待付款的订单直接置为已完成，接口返回 409 与中文原因，"
+         "数据库中的状态未被改动。")
+    shot(doc, "14_非法流转.png", "图 A-17　非法状态转移被拒（HTTP 409）")
+    para(doc,
+         "图 A-18 为并发下单用例的真实输出：四个请求在 20 毫秒内发出，"
+         "仅第一个拿到 201，其余三个 409，测试以 1 passed 结束。")
+    shot(doc, "15_并发下单.png", "图 A-18　五买家并发抢购（1 条 201、4 条 409）")
+    para(doc,
+         "图 A-19 为两条执行计划。列表查询走 idx_goods_status_created，type 为 ref、"
+         "Extra 为 Backward index scan，无需额外排序；而描述字段的模糊匹配因前置通配符无法用索引，"
+         "type 退化为 ALL、key 为 NULL。这解释了为什么搜索只对标题与分类建索引，"
+         "也说明「描述里搜关键词」在大数据量下需要换全文索引。")
+    shot(doc, "16_索引优化.png", "图 A-19　执行计划对比（走索引与全表扫描）")
+    para(doc,
+         "图 A-20 为全量测试结果：110 项全部通过，无跳过、无失败，"
+         "并发用例耗时最长，全量运行约两分半。")
+    shot(doc, "19_测试通过.png", "图 A-20　pytest 全量运行（110 passed）")
+
+
 def build_footer(section) -> None:
     """在正文节页脚居中写「第 X 页」。"""
     section.footer.is_linked_to_previous = False
@@ -1111,7 +1290,7 @@ def main() -> int:
     # 改为在下一节的首个段落上设 page_break_before，由 Word 在排版时换页。
     builders = (build_abstract, build_toc, build_chapter1, build_chapter2,
                 build_chapter3, build_chapter4, build_chapter5, build_chapter6,
-                build_thanks, build_references)
+                build_thanks, build_references, build_appendix)
     for index, builder in enumerate(builders):
         start = len(doc.paragraphs)
         builder(doc)

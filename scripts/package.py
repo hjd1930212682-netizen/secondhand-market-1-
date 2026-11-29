@@ -183,20 +183,40 @@ def _write_readme(target: Path) -> None:
 
    演示账号：demo_seller / demo_buyer，密码均为 pass1234
 
-三、没有 MySQL 时的应急方案
+三、截图演示数据集（与默认演示数据不是同一套）
+--------------------------------------------------
+上面「怎么跑起来」里 `python scripts/init_db.py --demo` 建的是默认演示数据：
+   2 个账号 demo_seller / demo_buyer，密码均为 pass1234，2 件在售商品。
+
+实验报告附录 A 与 05_截图素材/ 的 20 张截图，用的是截图期间临时构造的
+另一套更大的数据集，两者不是同一份数据，请不要混用账号登录：
+   3 个账号 li_buyer / zhang_seller / wang_other，密码均为 Screenshot#2026
+   6 件商品、7 条订单（另有评价、消息、收藏）
+   截图里出现的编号：商品 35（机械键盘 87 键 茶轴）、订单 22 与 23（已完成订单）
+
+这套数据当时通过真实接口逐步产生，只存在于开发本机的数据库中；
+经查 scripts/ 目录下没有导入它的脚本，因此交付包不提供复现脚本，
+附录截图仅作界面展示，无法按截图里的账号直接复现登录。
+逐项页面地址、账号与操作步骤见 05_截图素材/截图操作说明.md。
+
+如需把本机库还原到默认的 2 账号 2 商品，执行：
+   python scripts/clean_screenshots.py --yes
+（不带 --yes 时只统计、不改库。）
+
+四、没有 MySQL 时的应急方案
 --------------------------------------------------
 项目支持 SQLite 直接运行，答辩前若环境未就绪可临时使用：
    DATABASE_URL="sqlite:///./local_dev.db" JWT_SECRET="local-dev-secret" \\
      uvicorn app.main:app --reload
-（sql/init.sql 仍按 MySQL 8.0 编写，作为正式交付的库表设计依据。）
+（02_数据库脚本/init.sql 仍按 MySQL 8.0 编写，作为正式交付的库表设计依据。）
 
-四、怎么查提交历史
+五、怎么查提交历史
 --------------------------------------------------
 在 01_源代码/secondhand-market/ 下执行：
    git log --pretty=format:"%ad | %an | %s" --date=format:"%Y-%m-%d %H:%M"
 线上快照见 04_过程材料/Git提交记录.txt
 
-五、怎么验证质量
+六、怎么验证质量
 --------------------------------------------------
    pip install -r requirements.txt
    pytest -q
@@ -318,16 +338,7 @@ def build(with_zip: bool = False, keep_old: bool = False) -> Path:
     report_pdf = PROJECT_ROOT / "docs" / "实验报告.pdf"
     if report_pdf.exists():
         _copy(report_pdf, DELIVER_ROOT / "03_实验报告" / "实验报告.pdf")
-    (DELIVER_ROOT / "03_实验报告" / "待办.txt").write_text(
-        "提交前请确认：\n"
-        "1. 报告 6 章齐全，封面四人姓名与学号已填写（郝津德 2518040124、王昱皓 2518040121、"
-        "杨云凇 2518040214、安远 2518040216）\n"
-        "2. 文档中的接口数量（30 个）、状态转移条数（6 条）、测试数量（110 项）与最终代码一致\n"
-        "3. 实验报告.pdf 与 docx 同源，若改稿需重跑 scripts/make_report.py 后再导出\n"
-        "4. 所有截图来自最终版本\n",
-        encoding="utf-8",
-    )
-
+    # 03_实验报告/ 只放最终 docx 与 pdf：内部备忘「待办.txt」含过时口径，已停生成
     for name in (
         "分工说明.md",
         "Git提交计划.md",
@@ -335,6 +346,7 @@ def build(with_zip: bool = False, keep_old: bool = False) -> Path:
         "接口文档.md",
         "系统设计.md",
         "进度日志.md",
+        "构建说明.md",
     ):
         source = PROJECT_ROOT / "docs" / name
         if source.exists():
