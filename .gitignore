@@ -18,4 +18,8 @@ docs/_preview/
 # 截图是交付包素材（scripts/package.py 会复制进 05_截图素材），
 # 体积大且可由说明重截，故只保留目录说明，图片不入库
 docs/screenshots/*
+# 报告正文（图 4-2）与附录 A（图 A-14/A-15）直接引用这两张，make_figures.py 要读它们
+# 才能重建图；不入库的话干净克隆下跑绘图脚本会直接报缺图，故单独放行
+!docs/screenshots/13_接口总览.png
+!docs/screenshots/17_Git历史.png
 !docs/screenshots/README.md
